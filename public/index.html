@@ -26,10 +26,18 @@
         <label>Service
           <select id="service" disabled><option value="">All services</option></select>
         </label>
+        <label>From <input type="date" id="from" disabled></label>
+        <label>Through <input type="date" id="through" disabled></label>
+        <button class="quiet-button reset" type="button" id="reset" hidden>Reset filters</button>
       </div>
     </section>
     <p id="status" role="status">Loading usage data…</p>
     <div id="dashboard" hidden>
+      <aside id="signal" class="signal" aria-labelledby="signal-title" hidden>
+        <span class="signal-icon" aria-hidden="true">↗</span>
+        <div><h2 id="signal-title"></h2><p id="signal-detail"></p></div>
+        <button id="signal-action" class="quiet-button" type="button">View service</button>
+      </aside>
       <section class="cards" aria-label="Usage totals">
         <article class="card"><h2>Total requests</h2><strong id="requests">—</strong><p>Traffic in the selected period</p></article>
         <article class="card"><h2>Failed requests</h2><strong id="errors">—</strong><p>Recorded failures</p></article>
@@ -45,6 +53,9 @@
       <section class="panel" aria-labelledby="breakdown-title">
         <div class="panel-head">
           <div><h2 id="breakdown-title">Service breakdown</h2><p>Ordered by failed requests</p></div>
+          <label class="search"><span>Search services</span>
+            <input type="search" id="search" placeholder="Name or region">
+          </label>
         </div>
         <div class="table-wrap">
           <table>

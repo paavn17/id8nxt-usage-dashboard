@@ -1,7 +1,10 @@
-import { daysBetween, total } from './metrics.js';
+import { daysBetween, largestIncrease, total } from './metrics.js';
 
 const byId = id => document.getElementById(id);
 const serviceFilter = byId('service');
+const fromDate = byId('from');
+const throughDate = byId('through');
+const search = byId('search');
 const count = new Intl.NumberFormat('en-US');
 const dateShort = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const dateFull = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -99,6 +102,12 @@ function renderTable(services, days, rows, selectService) {
   }).sort((a, b) => b.errors - a.errors || a.service.localeCompare(b.service));
 
   body.replaceChildren();
+  if (!ranked.length) {
+    const cell = addCell(body.insertRow(), 'No services match your search.');
+    cell.colSpan = 5;
+    cell.className = 'empty search-empty';
+    return;
+  }
   for (const item of ranked) {
     const row = body.insertRow();
     const cell = document.createElement('th');
@@ -131,19 +140,57 @@ async function init() {
   const services = [...new Set(data.series.map(item => item.service))];
   for (const service of services) serviceFilter.add(new Option(service, service));
   serviceFilter.disabled = false;
+  for (const input of [fromDate, throughDate]) {
+    input.min = data.start;
+    input.max = data.end;
+    input.disabled = false;
+  }
+  fromDate.value = data.start;
+  throughDate.value = data.end;
   byId('snapshot').textContent = `Data through ${dateFull.format(new Date(data.end))}`;
   byId('status').hidden = true;
   byId('dashboard').hidden = false;
 
   function selectService(service) {
     serviceFilter.value = service;
+    search.value = '';
     render();
   }
 
+  function renderSignal(rows, days, series) {
+    const signal = largestIncrease(rows, days, series);
+    byId('signal').hidden = !signal;
+    if (!signal) return;
+    byId('signal-title').textContent = serviceFilter.value
+      ? `${signal.service}’s error rate rose`
+      : `${signal.service} has the largest increase in error rate`;
+    const previous = `${shortDay(signal.prior[0])} – ${shortDay(signal.prior.at(-1))}`;
+    const current = `${shortDay(signal.recent[0])} – ${shortDay(signal.recent.at(-1))}`;
+    byId('signal-detail').textContent = `${formatRate(signal.previous)} (${previous}) to ${formatRate(signal.current)} (${current}) · +${signal.change.toFixed(2)} percentage points`;
+    const action = byId('signal-action');
+    action.hidden = !!serviceFilter.value;
+    action.onclick = () => {
+      selectService(signal.service);
+      serviceFilter.focus();
+    };
+  }
+
   function render() {
-    const days = daysBetween(data.start, data.end);
+    const start = fromDate.value;
+    const end = throughDate.value;
+    const status = byId('status');
+    const reset = byId('reset');
+    reset.hidden = !serviceFilter.value && !search.value && start === data.start && end === data.end;
+    const valid = start && end && fromDate.validity.valid && throughDate.validity.valid && start <= end;
+    status.hidden = Boolean(valid);
+    byId('dashboard').hidden = !valid;
+    if (!valid) {
+      status.textContent = `Choose a start and end date in order, between ${shortDay(data.start)} and ${shortDay(data.end)}.`;
+      return;
+    }
+    const days = daysBetween(start, end);
     const service = serviceFilter.value;
-    const rows = data.rows.filter(row => !service || row.service === service);
+    const rows = data.rows.filter(row => (!service || row.service === service) && row.date >= start && row.date <= end);
     const selected = service ? [service] : services;
     const series = data.series.filter(item => selected.includes(item.service));
     const stats = total(rows);
@@ -151,18 +198,39 @@ async function init() {
     byId('errors').textContent = rows.length ? count.format(stats.errors) : '—';
     byId('rate').textContent = formatRate(stats.rate);
     byId('period').textContent = `${shortDay(days[0])} – ${shortDay(days.at(-1))}`;
+    renderSignal(rows, days, series);
     renderChart(days, rows, series.length);
-    renderTable(selected, days, rows, selectService);
+    const query = search.value.trim().toLowerCase();
+    const matches = selected.filter(name => series.some(item =>
+      item.service === name && (name.includes(query) || item.region.toLowerCase().includes(query))));
+    renderTable(matches, days, rows, selectService);
 
     const expected = days.length * series.length;
     byId('coverage').textContent = `Data coverage · ${coverageLabel(rows.length, expected)} expected daily records`;
-    byId('quality-notes').textContent = rows.length < expected
-      ? 'Totals use the available records. On October 19, payments-api had two conflicting rows and web-gateway had no row. Both service-days are excluded from totals. Amber chart points indicate incomplete coverage.'
+    const gaps = days.flatMap(day => series.filter(item => !rows.some(row =>
+      row.date === day && row.service === item.service && row.region === item.region))
+      .map(item => `${item.service} · ${shortDay(day)}`));
+    byId('quality-notes').textContent = gaps.length
+      ? `Unavailable records: ${gaps.join('; ')}. Amber chart points indicate partial daily coverage.`
       : 'All expected daily records are available for this selection.';
   }
 
-  serviceFilter.addEventListener('change', render);
-  window.addEventListener('resize', render);
+  serviceFilter.addEventListener('change', () => selectService(serviceFilter.value));
+  for (const input of [fromDate, throughDate]) input.addEventListener('change', render);
+  search.addEventListener('input', render);
+  byId('reset').addEventListener('click', () => {
+    fromDate.value = data.start;
+    throughDate.value = data.end;
+    selectService('');
+    serviceFilter.focus();
+  });
+  const chart = byId('chart');
+  let lastWidth = chart.clientWidth;
+  new ResizeObserver(() => {
+    if (chart.clientWidth === lastWidth) return;
+    lastWidth = chart.clientWidth;
+    render();
+  }).observe(chart);
   render();
 }
 
