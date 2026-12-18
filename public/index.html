@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7f4">
+  <meta name="theme-color" content="#f5f6fb">
   <title>Usage Monitor</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
@@ -20,7 +20,7 @@
     <section class="intro" aria-labelledby="title">
       <div>
         <h1 id="title">Service overview</h1>
-        <p>Compare traffic and failures across your services.</p>
+        <p>Traffic, failures, and what needs attention across your services.</p>
       </div>
       <div class="filters">
         <label>Service
@@ -33,23 +33,40 @@
     </section>
     <p id="status" role="status">Loading usage data…</p>
     <div id="dashboard" hidden>
-      <aside id="signal" class="signal" aria-labelledby="signal-title" hidden>
-        <span class="signal-icon" aria-hidden="true">↗</span>
-        <div><h2 id="signal-title"></h2><p id="signal-detail"></p></div>
-        <button id="signal-action" class="quiet-button" type="button">View service</button>
-      </aside>
       <section class="cards" aria-label="Usage totals">
-        <article class="card"><h2>Total requests</h2><strong id="requests">—</strong><p>Traffic in the selected period</p></article>
-        <article class="card"><h2>Failed requests</h2><strong id="errors">—</strong><p>Recorded failures</p></article>
-        <article class="card"><h2>Error rate</h2><strong id="rate">—</strong><p>Failed requests ÷ total requests</p></article>
+        <article class="card traffic"><h2>Total requests</h2><strong id="requests">—</strong><div class="spark" id="requests-spark" aria-hidden="true"></div></article>
+        <article class="card failures"><h2>Failed requests</h2><strong id="errors">—</strong><div class="spark" id="errors-spark" aria-hidden="true"></div></article>
+        <article class="card reliability"><h2>Error rate</h2><strong id="rate">—</strong><div class="spark" id="rate-spark" aria-hidden="true"></div></article>
       </section>
-      <section class="panel trend" aria-labelledby="trend-title">
-        <div class="panel-head">
-          <div><h2 id="trend-title">Daily error rate</h2><p>Share of recorded requests that failed</p></div>
-          <span id="period" class="pill"></span>
-        </div>
-        <div id="chart" class="chart"></div>
-      </section>
+      <div class="review-grid">
+        <section class="panel trend" aria-labelledby="trend-title">
+          <div class="panel-head">
+            <div><h2 id="trend-title">Daily error rate</h2><p>Share of recorded requests that failed</p></div>
+            <span id="period" class="pill"></span>
+          </div>
+          <div id="chart" class="chart"></div>
+          <div id="chart-inspector" class="chart-inspector" hidden>
+            <output for="chart-day" id="chart-reading" aria-live="off"></output>
+            <input id="chart-day" type="range" min="0" value="0" step="1" aria-label="Explore daily error rates">
+          </div>
+        </section>
+        <aside class="review-side" aria-label="Operations review">
+          <section id="signal" class="signal" aria-labelledby="signal-heading">
+            <div class="signal-header">
+              <span class="signal-icon" aria-hidden="true">↗</span>
+              <h2 id="signal-heading">Week-over-week watch</h2>
+            </div>
+            <div id="signal-active" hidden>
+              <div class="signal-delta"><strong id="signal-change" class="signal-change"></strong><span>percentage points</span></div>
+              <p id="signal-title"></p>
+              <p id="signal-detail"></p>
+              <button id="signal-action" class="quiet-button" type="button">View service <span aria-hidden="true">↗</span></button>
+            </div>
+            <p id="signal-empty"></p>
+          </section>
+          <details class="quality" id="quality"><summary id="coverage"></summary><div id="quality-notes"></div></details>
+        </aside>
+      </div>
       <section class="panel" aria-labelledby="breakdown-title">
         <div class="panel-head">
           <div><h2 id="breakdown-title">Service breakdown</h2><p>Ordered by failed requests</p></div>
@@ -64,7 +81,6 @@
           </table>
         </div>
       </section>
-      <footer><details id="quality"><summary id="coverage"></summary><div id="quality-notes"></div></details></footer>
     </div>
   </main>
 </body>

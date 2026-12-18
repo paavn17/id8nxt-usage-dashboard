@@ -18,6 +18,7 @@ Run `npm test` to check data cleanup, date boundaries, weighted rates, and the w
 - Total requests gives traffic context. Failed requests shows the volume of failures. Error rate divides total failures by total requests, so busier days contribute in proportion to their traffic. The table ranks services by failed requests.
 - The banner compares the final seven days of the selected interval with the preceding seven. It highlights the largest positive percentage-point change among services with both weeks present. The banner is hidden when the selection has fewer than 14 days or there is no eligible increase.
 - Days reported and the expandable coverage note show gaps in the selected data. A missing day breaks the line in a single-service chart. Amber dots show dates where an aggregate rate uses partial coverage.
+- Hover or tap the main chart to inspect a day. Use the chart slider to move through dates with the keyboard.
 
 ## Data handling
 

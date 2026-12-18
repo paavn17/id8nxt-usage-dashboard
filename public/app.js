@@ -12,13 +12,43 @@ const formatRate = rate => rate === null ? '—' : `${rate.toFixed(2)}%`;
 const shortDay = day => dateShort.format(new Date(day));
 const coverageLabel = (actual, expected) => `${count.format(actual)} of ${count.format(expected)}`;
 
-function renderChart(days, rows, expectedPerDay) {
-  const chart = byId('chart');
-  const points = days.map(day => {
+function dailyMetrics(days, rows, expectedPerDay) {
+  return days.map(day => {
     const dailyRows = rows.filter(row => row.date === day);
-    return { day, rate: total(dailyRows).rate, partial: dailyRows.length < expectedPerDay };
+    return { day, ...total(dailyRows), available: dailyRows.length > 0, partial: dailyRows.length < expectedPerDay };
   });
+}
+
+function renderSpark(target, points, field) {
+  const spark = byId(target);
+  const values = points.map(point => point.available ? point[field] : null);
+  const observed = values.filter(value => value !== null);
+  spark.replaceChildren();
+  if (observed.length < 2) return;
+  const min = Math.min(...observed);
+  const spread = Math.max(...observed) - min;
+  const segments = [];
+  let start = true;
+  values.forEach((value, index) => {
+    if (value === null) {
+      start = true;
+      return;
+    }
+    const x = 2 + index * 96 / (values.length - 1);
+    const y = spread ? 37 - (value - min) * 32 / spread : 20;
+    segments.push(`${start ? 'M' : 'L'} ${x} ${y}`);
+    start = false;
+  });
+  spark.innerHTML = `<svg viewBox="0 0 100 42"><path d="${segments.join(' ')}"/></svg>`;
+}
+
+function renderChart(points) {
+  const chart = byId('chart');
+  const inspector = byId('chart-inspector');
+  const slider = byId('chart-day');
+  const days = points.map(point => point.day);
   const observed = points.filter(point => point.rate !== null);
+  inspector.hidden = !observed.length;
   if (!observed.length) {
     chart.replaceChildren(Object.assign(document.createElement('p'), {
       className: 'empty', textContent: 'No error rate is available for this selection.',
@@ -26,15 +56,15 @@ function renderChart(days, rows, expectedPerDay) {
     return;
   }
 
-  const width = Math.max(300, Math.floor(chart.clientWidth));
-  const height = 210;
+  const width = Math.max(240, Math.floor(chart.clientWidth));
+  const height = 238;
   const left = 48;
   const right = width - 22;
-  const baseline = 176;
+  const baseline = 200;
   const max = Math.max(0.2, ...observed.map(point => point.rate));
   const step = Math.ceil(max / 4 * 100) / 100;
   const x = index => days.length === 1 ? (left + right) / 2 : left + (right - left) * index / (days.length - 1);
-  const y = rate => baseline - rate / (step * 4) * 162;
+  const y = rate => baseline - rate / (step * 4) * 180;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   svg.setAttribute('role', 'img');
@@ -52,7 +82,7 @@ function renderChart(days, rows, expectedPerDay) {
   const labelCount = Math.min(days.length, width < 550 ? 4 : 7);
   const ticks = Array.from({ length: labelCount }, (_, index) => {
     const position = labelCount === 1 ? 0 : Math.round(index * (days.length - 1) / (labelCount - 1));
-    return `<text x="${x(position)}" y="199" text-anchor="middle">${shortDay(days[position])}</text>`;
+    return `<text x="${x(position)}" y="224" text-anchor="middle">${shortDay(days[position])}</text>`;
   }).join('');
 
   const segments = [];
@@ -80,10 +110,50 @@ function renderChart(days, rows, expectedPerDay) {
   ).join('');
 
   svg.innerHTML = `<defs><linearGradient id="area-fill" x2="0%" y2="100%">
-    <stop offset="0%" stop-color="#32967c" stop-opacity=".20"/>
-    <stop offset="100%" stop-color="#32967c" stop-opacity=".02"/>
-    </linearGradient></defs>${grid}${areas}${lines}${dots}${ticks}`;
+    <stop offset="0%" stop-color="#a598ff" stop-opacity=".34"/>
+    <stop offset="100%" stop-color="#a598ff" stop-opacity=".02"/>
+    </linearGradient></defs>${grid}${areas}${lines}${dots}${ticks}
+    <line class="chart-guide" y1="17" y2="${baseline}"/>
+    <circle class="chart-cursor" r="5"/>`;
   chart.replaceChildren(svg);
+
+  const guide = svg.querySelector('.chart-guide');
+  const cursor = svg.querySelector('.chart-cursor');
+  const reading = byId('chart-reading');
+  slider.max = days.length - 1;
+  slider.disabled = days.length === 1;
+  const selected = points.findIndex(point => point.day === slider.dataset.day);
+
+  function inspect(index) {
+    const point = points[index];
+    slider.value = index;
+    slider.dataset.day = point.day;
+    const rate = point.rate === null ? 'No error rate available' : formatRate(point.rate);
+    const label = `${shortDay(point.day)} · ${rate}${point.partial ? ' · Incomplete coverage' : ''}`;
+    slider.setAttribute('aria-valuetext', label);
+    reading.textContent = label;
+    guide.setAttribute('x1', x(index));
+    guide.setAttribute('x2', x(index));
+    cursor.style.display = point.rate === null ? 'none' : '';
+    cursor.setAttribute('cx', x(index));
+    cursor.setAttribute('cy', point.rate === null ? baseline : y(point.rate));
+    cursor.classList.toggle('partial', point.partial);
+  }
+
+  function inspectPointer(event) {
+    const bounds = svg.getBoundingClientRect();
+    const chartX = (event.clientX - bounds.left) / bounds.width * width;
+    const index = Math.round((chartX - left) / (right - left) * (days.length - 1));
+    const nearest = Math.min(days.length - 1, Math.max(0, index));
+    if (nearest !== Number(slider.value)) inspect(nearest);
+  }
+
+  slider.oninput = () => inspect(Number(slider.value));
+  svg.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'touch') inspectPointer(event);
+  });
+  svg.addEventListener('click', inspectPointer);
+  inspect(selected < 0 ? days.length - 1 : selected);
 }
 
 function addCell(row, content, label = '') {
@@ -115,7 +185,11 @@ function renderTable(services, days, rows, selectService) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'service-link';
-    button.textContent = item.service;
+    const icon = document.createElement('span');
+    icon.className = 'service-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = item.service.split('-').map(part => part[0]).slice(0, 2).join('');
+    button.append(icon, document.createTextNode(item.service));
     button.addEventListener('click', () => {
       selectService(item.service);
       serviceFilter.focus();
@@ -127,7 +201,7 @@ function renderTable(services, days, rows, selectService) {
     row.append(cell);
     addCell(row, item.days ? count.format(item.requests) : '—', 'Requests');
     addCell(row, item.days ? count.format(item.errors) : '—', 'Failed requests');
-    addCell(row, formatRate(item.rate), 'Error rate');
+    addCell(row, formatRate(item.rate), 'Error rate').classList.add('rate-cell');
     const coverage = addCell(row, coverageLabel(item.days, days.length), 'Days reported');
     if (item.days < days.length) coverage.classList.add('incomplete');
   }
@@ -159,14 +233,20 @@ async function init() {
 
   function renderSignal(rows, days, series) {
     const signal = largestIncrease(rows, days, series);
-    byId('signal').hidden = !signal;
+    byId('signal-active').hidden = !signal;
+    const empty = byId('signal-empty');
+    empty.hidden = Boolean(signal);
+    empty.textContent = days.length < 14
+      ? 'Select at least 14 days to compare two full weeks.'
+      : 'No increase detected among services with two complete weeks of data.';
     if (!signal) return;
+    byId('signal-change').textContent = `+${signal.change.toFixed(2)}`;
     byId('signal-title').textContent = serviceFilter.value
       ? `${signal.service}’s error rate rose`
       : `${signal.service} has the largest increase in error rate`;
     const previous = `${shortDay(signal.prior[0])} – ${shortDay(signal.prior.at(-1))}`;
     const current = `${shortDay(signal.recent[0])} – ${shortDay(signal.recent.at(-1))}`;
-    byId('signal-detail').textContent = `${formatRate(signal.previous)} (${previous}) to ${formatRate(signal.current)} (${current}) · +${signal.change.toFixed(2)} percentage points`;
+    byId('signal-detail').textContent = `${formatRate(signal.previous)} (${previous}) → ${formatRate(signal.current)} (${current})`;
     const action = byId('signal-action');
     action.hidden = !!serviceFilter.value;
     action.onclick = () => {
@@ -199,14 +279,16 @@ async function init() {
     byId('rate').textContent = formatRate(stats.rate);
     byId('period').textContent = `${shortDay(days[0])} – ${shortDay(days.at(-1))}`;
     renderSignal(rows, days, series);
-    renderChart(days, rows, series.length);
+    const points = dailyMetrics(days, rows, series.length);
+    renderChart(points);
+    for (const field of ['requests', 'errors', 'rate']) renderSpark(`${field}-spark`, points, field);
     const query = search.value.trim().toLowerCase();
     const matches = selected.filter(name => series.some(item =>
       item.service === name && (name.includes(query) || item.region.toLowerCase().includes(query))));
     renderTable(matches, days, rows, selectService);
 
     const expected = days.length * series.length;
-    byId('coverage').textContent = `Data coverage · ${coverageLabel(rows.length, expected)} expected daily records`;
+    byId('coverage').textContent = `Daily coverage · ${coverageLabel(rows.length, expected)} records`;
     const gaps = days.flatMap(day => series.filter(item => !rows.some(row =>
       row.date === day && row.service === item.service && row.region === item.region))
       .map(item => `${item.service} · ${shortDay(day)}`));
