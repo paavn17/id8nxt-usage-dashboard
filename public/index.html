@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f4">
+  <title>Usage Monitor</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell brand">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      Usage Monitor
+      <span class="snapshot" id="snapshot"></span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <h1 id="title">Service overview</h1>
+        <p>Compare traffic and failures across your services.</p>
+      </div>
+      <div class="filters">
+        <label>Service
+          <select id="service" disabled><option value="">All services</option></select>
+        </label>
+      </div>
+    </section>
+    <p id="status" role="status">Loading usage data…</p>
+    <div id="dashboard" hidden>
+      <section class="cards" aria-label="Usage totals">
+        <article class="card"><h2>Total requests</h2><strong id="requests">—</strong><p>Traffic in the selected period</p></article>
+        <article class="card"><h2>Failed requests</h2><strong id="errors">—</strong><p>Recorded failures</p></article>
+        <article class="card"><h2>Error rate</h2><strong id="rate">—</strong><p>Failed requests ÷ total requests</p></article>
+      </section>
+      <section class="panel trend" aria-labelledby="trend-title">
+        <div class="panel-head">
+          <div><h2 id="trend-title">Daily error rate</h2><p>Share of recorded requests that failed</p></div>
+          <span id="period" class="pill"></span>
+        </div>
+        <div id="chart" class="chart"></div>
+      </section>
+      <section class="panel" aria-labelledby="breakdown-title">
+        <div class="panel-head">
+          <div><h2 id="breakdown-title">Service breakdown</h2><p>Ordered by failed requests</p></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Service</th><th scope="col">Requests</th><th scope="col">Failed requests</th><th scope="col">Error rate</th><th scope="col">Days reported</th></tr></thead>
+            <tbody id="services"></tbody>
+          </table>
+        </div>
+      </section>
+      <footer><details id="quality"><summary id="coverage"></summary><div id="quality-notes"></div></details></footer>
+    </div>
+  </main>
+</body>
+</html>
